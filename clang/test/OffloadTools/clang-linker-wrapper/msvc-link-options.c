@@ -28,6 +28,42 @@
 // MSVC-CPU: clang{{.*}} --target=x86_64-unknown-linux-gnu {{.*}} -Wl,-Bsymbolic -shared{{$}}
 // MSVC-CPU: "/usr/bin/lld-link" {{.*}}.o -link -LTCG -out:{{.*}}.exe
 
+// MSVC-style linkers ignore case in option names, so '/OUT:' is the output
+// option: the wrapped device image follows it and names the temporary files.
+// RUN: clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --dry-run \
+// RUN:   --linker-flavor=msvc --linker-path=/usr/bin/lld-link %t.host.o \
+// RUN:   /OUT:upper.exe 2>&1 | FileCheck %s --check-prefix=MSVC-UPPER-OUT
+// RUN: clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --dry-run \
+// RUN:   --linker-flavor=msvc --linker-path=/usr/bin/lld-link %t.host.o \
+// RUN:   -Out:upper.exe 2>&1 | FileCheck %s --check-prefix=MSVC-UPPER-OUT
+
+// MSVC-UPPER-OUT: "/usr/bin/lld-link" {{.*}}.o {{[-/]}}{{OUT|Out}}:upper.exe {{.*}}upper.exe.openmp.image.wrapper{{.*}}.o{{$}}
+
+// '/LIBPATH:' adds a search path and '/WHOLEARCHIVE:' extracts a whole library,
+// in any case.
+// RUN: rm -rf %t.msvclib && mkdir %t.msvclib
+// RUN: llvm-ar rcs %t.msvclib/foo.lib %t.host.o
+// RUN: clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --dry-run \
+// RUN:   --linker-flavor=msvc --linker-path=/usr/bin/lld-link \
+// RUN:   /LIBPATH:%t.msvclib /WHOLEARCHIVE:foo.lib /OUT:%t.exe 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=MSVC-UPPER-LIB
+// RUN: clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --dry-run \
+// RUN:   --linker-flavor=msvc --linker-path=/usr/bin/lld-link \
+// RUN:   /LibPath:%t.msvclib foo.lib /WholeArchive /OUT:%t.exe 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=MSVC-UPPER-LIB
+
+// MSVC-UPPER-LIB: clang{{.*}} --target=x86_64-unknown-linux-gnu {{.*}}.o -Wl,-Bsymbolic -shared{{$}}
+// MSVC-UPPER-LIB: "/usr/bin/lld-link" {{.*}}msvclib {{.*}}.exe {{.*}}openmp.image.wrapper{{.*}}.o{{$}}
+
+// GNU-style option names are case-sensitive: '-L' is not '-l', and '-O' is
+// not '-o'.
+// RUN: clang-linker-wrapper --host-triple=x86_64-w64-windows-gnu --dry-run \
+// RUN:   --linker-path=/usr/bin/ld.lld %t.o -L%t.dir -O2 -o %t.exe 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=GNU-CASE
+
+// GNU-CASE-NOT: error
+// GNU-CASE: "/usr/bin/ld.lld" {{.*}}.o -L {{.*}}.dir -O2 -o {{.*}}.exe
+
 // '-o' is not a prefix for MSVC-style options such as '-opt:ref' or
 // '-order:@file'.
 // RUN: clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --dry-run \

@@ -185,12 +185,18 @@ enum ID {
 
 class WrapperOptTable : public opt::OptTable {
 public:
-  WrapperOptTable() : opt::OptTable(optionTables()) {}
+  explicit WrapperOptTable(bool IgnoreCase)
+      : opt::OptTable(optionTables(), IgnoreCase) {}
 };
 
-const OptTable &getOptTable() {
-  static const WrapperOptTable Table;
-  return Table;
+/// Return the option table for \p Flavor. MSVC-style linkers ignore case in
+/// option names, so '/OUT:' is '-out:'. GNU-style option names are
+/// case-sensitive, so '-L' is not '-l'.
+const OptTable &
+getOptTable(clang::LinkerFlavor Flavor = clang::LinkerFlavor::GNU) {
+  static const WrapperOptTable Table(/*IgnoreCase=*/false);
+  static const WrapperOptTable IgnoreCaseTable(/*IgnoreCase=*/true);
+  return Flavor == clang::LinkerFlavor::MSVC ? IgnoreCaseTable : Table;
 }
 
 void printCommands(ArrayRef<StringRef> CmdArgs) {
@@ -209,10 +215,10 @@ void printCommands(ArrayRef<StringRef> CmdArgs) {
   exit(EXIT_FAILURE);
 }
 
-/// Return the option visibility for the last '--linker-flavor=' (default
-/// 'gnu'), so that only options valid for that linker flavor are parsed. The
-/// flavor must be known before parsing, so read it from the raw arguments.
-static unsigned getFlavorVisibility(ArrayRef<const char *> ArgStrings) {
+/// Return the flavor named by the last '--linker-flavor=' (default 'gnu'). It
+/// decides which options are parsed and how, so it must be known before
+/// parsing; read it from the raw arguments.
+static clang::LinkerFlavor getLinkerFlavor(ArrayRef<const char *> ArgStrings) {
   StringRef Name = clang::getLinkerFlavorName(clang::LinkerFlavor::GNU);
   for (StringRef Arg : ArgStrings)
     if (Arg.consume_front("--linker-flavor="))
@@ -225,20 +231,19 @@ static unsigned getFlavorVisibility(ArrayRef<const char *> ArgStrings) {
         "invalid linker flavor '" + Name.str() + "'; expected '" +
         clang::getLinkerFlavorName(clang::LinkerFlavor::GNU) + "' or '" +
         clang::getLinkerFlavorName(clang::LinkerFlavor::MSVC) + "'"));
-
-  switch (*Flavor) {
-  case clang::LinkerFlavor::GNU:
-    return GNUFlavor;
-  case clang::LinkerFlavor::MSVC:
-    return MSVCFlavor;
-  }
-  llvm_unreachable("unknown linker flavor");
+  return *Flavor;
 }
 
 /// Return the visibility mask to parse with: shared options plus the options
-/// of the linker flavor.
-Visibility getWrapperVisibility(ArrayRef<const char *> ArgStrings) {
-  return Visibility(DefaultVis | getFlavorVisibility(ArgStrings));
+/// of \p Flavor.
+static Visibility getWrapperVisibility(clang::LinkerFlavor Flavor) {
+  switch (Flavor) {
+  case clang::LinkerFlavor::GNU:
+    return Visibility(DefaultVis | GNUFlavor);
+  case clang::LinkerFlavor::MSVC:
+    return Visibility(DefaultVis | MSVCFlavor);
+  }
+  llvm_unreachable("unknown linker flavor");
 }
 
 /// Parse the wrapper's command line. Expanded response file strings are owned
@@ -249,13 +254,14 @@ InputArgList parseWrapperArgs(int Argc, char **Argv, StringSaver &Saver,
   SmallVector<const char *, 0> ArgStrings;
   cl::expandResponseFiles(Argc, Argv, /*EnvVar=*/nullptr, Saver, ArgStrings);
 
-  Visibility VisibilityMask = getWrapperVisibility(ArgStrings);
+  clang::LinkerFlavor Flavor = getLinkerFlavor(ArgStrings);
+  Visibility VisibilityMask = getWrapperVisibility(Flavor);
   if (VisibilityOut)
     *VisibilityOut = VisibilityMask;
 
   unsigned MissingArgIndex, MissingArgCount;
-  InputArgList Args = getOptTable().ParseArgs(ArgStrings, MissingArgIndex,
-                                              MissingArgCount, VisibilityMask);
+  InputArgList Args = getOptTable(Flavor).ParseArgs(
+      ArgStrings, MissingArgIndex, MissingArgCount, VisibilityMask);
   if (MissingArgCount)
     reportError(createStringError(Twine(Args.getArgString(MissingArgIndex)) +
                                   ": missing argument"));

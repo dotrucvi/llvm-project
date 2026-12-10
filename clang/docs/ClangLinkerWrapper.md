@@ -162,9 +162,10 @@ clang-linker-wrapper --host-triple=x86_64 --linker-path=/usr/bin/ld -- <Args>
 For an MSVC-style linker (`link.exe`, `lld-link`), pass `--linker-flavor=msvc`
 so that options such as `-libpath:` are understood and options such as `-link`
 and `-LTCG` are passed through unchanged, instead of being misread as `-l ink`
-and `-L TCG`. The host linker arguments are parsed as GNU-style (`ld`, `ld.lld`)
-by default. The Clang driver passes this option when it builds an MSVC-style
-link.
+and `-L TCG`. As in `link.exe`, option names are case-insensitive, so `/OUT:`
+and `-out:` both name the output file. The host linker arguments are parsed as
+GNU-style (`ld`, `ld.lld`) by default. The Clang driver passes this option when
+it builds an MSVC-style link.
 
 ```console
 clang-linker-wrapper --host-triple=x86_64-pc-windows-msvc --linker-flavor=msvc \
