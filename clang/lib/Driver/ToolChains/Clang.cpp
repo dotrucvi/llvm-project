@@ -10254,4 +10254,15 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
   // wrapper.
   LinkCommand->replaceExecutable(Exec);
   LinkCommand->replaceArguments(CmdArgs);
+
+  // The wrapper reads response files with the quoting rules of the host, like
+  // other LLVM tools (see cl::expandResponseFiles), not with the rules of the
+  // host linker that it replaces.
+  ResponseFileSupport RS = LinkCommand->getResponseFileSupport();
+#ifdef _WIN32
+  RS.WindowsQuoting = true;
+#else
+  RS.WindowsQuoting = false;
+#endif
+  LinkCommand->replaceResponseFileSupport(RS);
 }

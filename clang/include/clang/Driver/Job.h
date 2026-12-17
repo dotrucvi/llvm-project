@@ -74,6 +74,12 @@ struct ResponseFileSupport {
   /// file.
   const char *ResponseFlag;
 
+  /// Whether the tool reads response files with Windows quoting rules, where a
+  /// backslash is literal unless it comes before a double quote. MSVC-style
+  /// tools such as link.exe and lld-link do this. Other tools read response
+  /// files with GNU quoting rules.
+  bool WindowsQuoting = false;
+
   /// Returns a ResponseFileSupport indicating that response files are not
   /// supported.
   static constexpr ResponseFileSupport None() {
@@ -99,6 +105,13 @@ struct ResponseFileSupport {
   /// UTF-16 encoding. On other OSes, no re-encoding occurs.
   static constexpr ResponseFileSupport AtFileUTF16() {
     return {RF_Full, llvm::sys::WEM_UTF16, "@"};
+  }
+
+  /// Returns a ResponseFileSupport for MSVC-style tools, such as link.exe and
+  /// lld-link: the @file syntax, Windows quoting rules, and on Windows the
+  /// UTF-16 encoding.
+  static constexpr ResponseFileSupport AtFileMSVC() {
+    return {RF_Full, llvm::sys::WEM_UTF16, "@", /*WindowsQuoting=*/true};
   }
 };
 
@@ -237,6 +250,10 @@ public:
   }
 
   void replaceExecutable(const char *Exe) { Executable = Exe; }
+
+  void replaceResponseFileSupport(ResponseFileSupport RS) {
+    ResponseSupport = RS;
+  }
 
   const char *getExecutable() const { return Executable; }
 
